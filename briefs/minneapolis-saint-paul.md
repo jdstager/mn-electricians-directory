@@ -50,7 +50,11 @@ https://minnesotaelectriciansdirectory.com/county/hennepin/
 Happy to send the underlying CSV or a custom cut for your coverage area. No cost — and I'm not
 asking for a link. If the numbers are useful, use them.
 
-{{your name}} · claims@minnesotaelectriciansdirectory.com
+John Duse Stager
+claims@minnesotaelectriciansdirectory.com
+
+(Send from the mailbox at that address if it exists; otherwise send from your own address and
+ add: Reply-To: claims@minnesotaelectriciansdirectory.com)
 ```
 
 ## Who to send it to (find, don't guess)
