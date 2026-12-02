@@ -610,6 +610,10 @@ removal requests are honored promptly, no conditions.</p>
         (DIST / "CNAME").write_text(CONFIG["custom_domain"] + "\n")
     if CONFIG.get("indexnow_key"):
         (DIST / (CONFIG["indexnow_key"] + ".txt")).write_text(CONFIG["indexnow_key"])
+    for _site_file in ("BingSiteAuth.xml",):
+        _p = ROOT / _site_file
+        if _p.exists():
+            (DIST / _site_file).write_text(_p.read_text())
 
     n_files = sum(1 for _ in DIST.rglob("index.html"))
     print("total pages:", n_files, "sitemap urls:", len(urls))
