@@ -1,0 +1,7 @@
+{
+  "metros": [
+    {"slug": "minneapolis-saint-paul", "name": "Minneapolis–Saint Paul", "primary_city": "MINNEAPOLIS",
+     "cities": ["MINNEAPOLIS", "SAINT PAUL"],
+     "counties": ["Hennepin", "Ramsey", "Anoka", "Dakota", "Washington", "Scott", "Carver"]}
+  ]
+}
