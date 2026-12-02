@@ -96,7 +96,7 @@ PAGE_HEAD = """<!doctype html>
 </main>
 <footer>
 <p>Sources: {source_name}, as of {as_of}. Not affiliated with or endorsed by the licensing agency. License details listed here are public record; verify any license at <a href="{tdlr}" rel="nofollow">{verify_label}</a>.</p>
-<p><a href="{meth_href}">Ranking methodology</a></p>
+<p><a href="{meth_href}">Ranking methodology</a> · <a href="{stats_href}">Statistics</a></p>
 </footer>
 </body>
 </html>"""
@@ -140,6 +140,7 @@ def page(title, desc, depth, body, jsonld="", path=""):
         state_href=d + "electricians/index.html", meth_href=d + "methodology/index.html",
         claim_nav=(CLAIM_NAV.format(href=d + "claim/index.html") if CLAIMS else ""),
         ads_nav=(ADS_NAV.format(href=d + "advertise/index.html") if ADS else ""),
+        stats_href=d + "statistics/index.html",
         canonical=((CANON + "/" + path) if path else (CANON + "/")),
         tdlr=TDLR_SEARCH, verify_label=TDLR_LABEL, as_of=AS_OF,
         source_name=CONFIG["source_name"], site_name=SITE_NAME, body=body, jsonld=jsonld)
@@ -151,6 +152,10 @@ a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
 header.site{display:flex;gap:1.5rem;align-items:baseline;justify-content:space-between;padding:.9rem 1.2rem;border-bottom:1px solid var(--line)}
 .brand{font-weight:700;font-size:1.05rem;color:var(--ink)}
 main{max-width:44rem;margin:0 auto;padding:1.2rem}
+.facts{width:100%;border-collapse:collapse;margin:.6rem 0;font-size:.95rem}
+.facts th,.facts td{text-align:left;padding:.4rem .5rem;border-bottom:1px solid var(--line)}
+.facts th{font-size:.8rem;text-transform:uppercase;letter-spacing:.03em;color:var(--mut)}
+.cite{background:#f6f8fa;border:1px solid var(--line);border-radius:4px;padding:.7rem;white-space:pre-wrap;font-size:.88rem}
 .intake label{display:block;margin:.65rem 0;font-weight:600;font-size:.92rem}
 .intake input,.intake textarea,.intake select{display:block;width:100%;margin-top:.25rem;padding:.45rem .5rem;border:1px solid var(--line);border-radius:4px;font:inherit;font-weight:400}
 .cta{display:inline-block;padding:.6rem 1rem;border-radius:4px;background:var(--accent);color:#fff;font-weight:600}
@@ -602,6 +607,96 @@ removal requests are honored promptly, no conditions.</p>
                 "Verified badge, owner details and corrections for $29/month or $290/year. Ranking is never for sale.",
                 1, ad, path="advertise/"))
             urls.append(("advertise/index.html", 0.5, "monthly"))
+
+    # ---------------- statistics page
+    import ast as _ast, glob as _glob, gzip as _gzip
+    from collections import Counter as _Counter
+
+    def _lics(e):
+        v = e["lics"]
+        if isinstance(v, list):
+            return v
+        try:
+            return _ast.literal_eval(v)
+        except Exception:
+            return []
+
+    _lic_rows = []
+    _lf = _glob.glob(str(CLEAN / "licenses_active_*.csv.gz")) + _glob.glob(str(CLEAN / "licenses_active_*.csv"))
+    if _lf:
+        _op = _gzip.open if _lf[0].endswith(".gz") else open
+        with _op(_lf[0], "rt", newline="", encoding="utf-8") as _fh:
+            _lic_rows = list(csv.DictReader(_fh))
+
+    _n_ent = len(entities)
+    _n_lic = len(_lic_rows)
+    _n_ctr = sum(1 for e in entities if any(CLASS_RANK.get(c, 0) >= 3 for c in e["classes"]))
+    _n_multi = sum(1 for e in entities if len(_lics(e)) >= 2)
+    _counties = {e["county"] for e in entities if e.get("county")}
+    _cls = _Counter(r.get("license_type", "") for r in _lic_rows)
+    _phone_lic = sum(1 for r in _lic_rows if (r.get("phone") or "").strip())
+    _top_c = _Counter(e["county"] for e in entities if e.get("county")).most_common(10)
+    _top_city = sorted(((len(v), k) for k, v in by_city.items()), reverse=True)[:10]
+
+    def _row(k, v, note=""):
+        return ('<tr><td>' + ESCAPE(k) + '</td><td><strong>' + ESCAPE(str(v)) + '</strong></td>'
+                '<td class="meta">' + ESCAPE(note) + '</td></tr>')
+
+    _cls_rows = "".join(
+        _row(k, "{:,}".format(v), "{:.0%} of registry licenses".format(v / _n_lic if _n_lic else 0))
+        for k, v in _cls.most_common(8))
+    _topc_rows = "".join(_row(proper_case(k.title()), "{:,}".format(v), "businesses") for k, v in _top_c)
+    _topcity_rows = "".join(
+        _row(proper_case(k.title()), "{:,}".format(n),
+             "businesses" + ("" if n >= 3 else " (rolled up to its county page)")) for n, k in _top_city)
+
+    _facts = (
+        _row("Active licenses in the state registry", "{:,}".format(_n_lic), "every active license of this trade")
+        + _row("Active businesses listed here", "{:,}".format(_n_ent), "deduplicated by business and address")
+        + _row("Businesses holding 2+ licenses", "{:,}".format(_n_multi), "multiple classes on one business")
+        + _row("Cities with a listing", "{:,}".format(len(by_city)), "")
+        + _row("Cities with 3+ businesses", "{:,}".format(len(cities_ge3)), "below this, listings roll up to the county")
+        + _row("Counties represented", "{:,}".format(len(_counties)), "")
+        + _row("Licenses with a phone on record", "{:.0%}".format(_phone_lic / _n_lic if _n_lic else 0), "as published in the registry")
+    )
+
+    _cite = (ESCAPE(SITE_NAME) + '. "' + ESCAPE(STATE_NAME) + ' electrician licensing statistics." '
+             "Retrieved " + ESCAPE(AS_OF) + ", from " + CANON + "/statistics/")
+
+    _stats_body = (
+        '<div class="crumbs"><a href="' + up(1) + 'index.html">Home</a> &rsaquo; Statistics</div>'
+        "<h1>" + ESCAPE(STATE_NAME) + " electrician licensing: the numbers</h1>"
+        '<p class="lede">Every figure below is counted from the same public extract of the '
+        + ESCAPE(CONFIG["agency_name"]) + " license registry this directory is built from, as of "
+        + ESCAPE(AS_OF) + ". Nothing here is estimated, sampled or modelled.</p>"
+        "<h2>At a glance</h2>"
+        '<table class="facts"><thead><tr><th>Measure</th><th>Value</th><th>Note</th></tr></thead><tbody>'
+        + _facts + "</tbody></table>"
+        "<h2>Licenses by class</h2>"
+        '<table class="facts"><thead><tr><th>Class</th><th>Count</th><th>Share</th></tr></thead><tbody>'
+        + _cls_rows + "</tbody></table>"
+        "<h2>Counties with the most listed businesses</h2>"
+        '<table class="facts"><thead><tr><th>County</th><th>Businesses</th><th></th></tr></thead><tbody>'
+        + _topc_rows + "</tbody></table>"
+        "<h2>Cities with the most listed businesses</h2>"
+        '<table class="facts"><thead><tr><th>City</th><th>Businesses</th><th></th></tr></thead><tbody>'
+        + _topcity_rows + "</tbody></table>"
+        "<h2>Cite this page</h2>"
+        '<p class="meta">If you quote these figures, this form stays accurate:</p>'
+        '<pre class="cite">' + _cite + "</pre>"
+        '<p class="meta">Source record: ' + ESCAPE(CONFIG["source_name"]) + ", extracted " + ESCAPE(AS_OF)
+        + '. Verify any individual license at <a href="' + TDLR_SEARCH + '" rel="nofollow">' + TDLR_LABEL
+        + "</a>. Counts move as the registry moves; the retrieval date is part of the claim.</p>"
+        '<p><a href="' + up(1) + 'electricians/index.html">Browse all cities</a> · '
+        '<a href="' + up(1) + 'methodology/index.html">How the list is ordered</a></p>'
+    )
+    (DIST / "statistics").mkdir(parents=True, exist_ok=True)
+    (DIST / "statistics/index.html").write_text(page(
+        STATE_NAME + " electrician licensing statistics - " + SITE_NAME,
+        "{:,}".format(_n_lic) + " active " + STATE_NAME + " electrician licenses by class, county and city, "
+        "with a citable source line. Counted from the " + CONFIG["agency_name"] + " registry.",
+        1, _stats_body, path="statistics/"))
+    urls.append(("statistics/index.html", 0.7, "weekly"))
 
     # ---------------- sitemap + robots
     sm = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
