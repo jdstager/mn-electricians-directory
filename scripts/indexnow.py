@@ -16,6 +16,16 @@ KEY = CONFIG["indexnow_key"]
 KEYLOC = CONFIG["indexnow_key_location"]
 BASE = CONFIG["canonical_base"].rstrip("/")
 
+# Bing Webmaster Tools explicitly warns: "Avoid IndexNow Batch Mode to prevent excessive
+# server load and potential indexing delays." Full-sitemap pings are therefore opt-in.
+import sys as _sys
+if "--force" not in _sys.argv:
+    print("IndexNow batch mode is disabled by default (BWT warns it delays indexing).")
+    print("Use:  python3 scripts/bwt.py submit-feed      # register/refresh the sitemap")
+    print("      python3 scripts/bwt.py submit --limit 100  # new/changed URLs only")
+    print("Override with --force if you really need a full ping.")
+    raise SystemExit(0)
+
 with urllib.request.urlopen(f"{BASE}/sitemap.xml", timeout=120) as r:
     sm = r.read().decode()
 paths = re.findall(r"<loc>([^<]+)</loc>", sm)

@@ -104,10 +104,30 @@ def submit(limit):
     print(f"accepted={ok}/{len(urls)}")
 
 
+def feeds():
+    st, d = get("GetFeeds", siteUrl=SITE)
+    if st != 200:
+        print("GetFeeds HTTP", st, d); return
+    rows = d.get("d", [])
+    if not rows:
+        print("no sitemap registered with BWT for", SITE); return
+    for f in rows:
+        print(f"sitemap: {f.get('Url')} | status={f.get('Status')} | urls={f.get('UrlCount')} | lastCrawled={f.get('LastCrawled')}")
+
+
+def submit_feed():
+    feed = SITE + "sitemap.xml"
+    st, body = post("SubmitFeed", {"siteUrl": SITE, "feedUrl": feed})
+    print(f"SubmitFeed {feed} -> HTTP {st} {body if st >= 400 else '(accepted)'}")
+    feeds()
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("report")
+    sub.add_parser("feeds")
+    sub.add_parser("submit-feed")
     s = sub.add_parser("submit"); s.add_argument("--limit", type=int, default=100)
     a = ap.parse_args()
-    report() if a.cmd == "report" else submit(a.limit)
+    {"report": report, "feeds": feeds, "submit-feed": submit_feed}.get(a.cmd, lambda: submit(a.limit))()
