@@ -153,6 +153,7 @@ header.site{display:flex;gap:1.5rem;align-items:baseline;justify-content:space-b
 main{max-width:44rem;margin:0 auto;padding:1.2rem}
 .intake label{display:block;margin:.65rem 0;font-weight:600;font-size:.92rem}
 .intake input,.intake textarea,.intake select{display:block;width:100%;margin-top:.25rem;padding:.45rem .5rem;border:1px solid var(--line);border-radius:4px;font:inherit;font-weight:400}
+.cta{display:inline-block;padding:.6rem 1rem;border-radius:4px;background:var(--accent);color:#fff;font-weight:600}
 .intake button{margin-top:.5rem;padding:.6rem 1rem;border:0;border-radius:4px;background:var(--accent);color:#fff;font:inherit;font-weight:600;cursor:pointer}
 h1{font-size:1.45rem;margin:.4rem 0 .3rem}h2{font-size:1.05rem;margin:1.2rem 0 .4rem;color:var(--ink)}
 p.lede{color:var(--mut);margin:.2rem 0 1rem}
@@ -509,10 +510,14 @@ removal requests are honored promptly, no conditions.</p>
                 '</form>'
             )
         else:
-            intake = ('<p>Email <strong>' + ESCAPE(ce) + '</strong> with your business name, '
-                      'license number and city. Send from the address on file in the '
-                      + ESCAPE(CONFIG["agency_name"]) + ' registry, or from your business domain, '
-                      'so we can confirm you act for the business.</p>')
+            _sn = SITE_NAME.replace(" ", "%20").replace("&", "and")
+            intake = ('<p><a class="cta" href="mailto:' + ESCAPE(ce)
+                      + '?subject=Claim%20request%20-%20' + _sn
+                      + '&body=Business%20name%3A%0ALicense%20number%3A%0ACity%3A%0AWhat%20should%20change%3A%0A">'
+                      + 'Email ' + ESCAPE(ce) + ' to claim this listing</a></p>'
+                      '<p class="meta">Include your business name, license number and city. Send from the '
+                      'address on file in the ' + ESCAPE(CONFIG["agency_name"]) + ' registry, or from your '
+                      'business domain, so we can confirm you act for the business.</p>')
         claim = (
             '<div class="crumbs"><a href="' + up(1) + 'index.html">Home</a> &rsaquo; Claim a listing</div>'
             "<h1>Claim your listing</h1>"
@@ -561,9 +566,13 @@ removal requests are honored promptly, no conditions.</p>
                     '</form>'
                 )
             else:
-                order = ('<p>Email <strong>' + ESCAPE(ce) + '</strong> with your business name, '
-                         'license number and the plan you want. We send a payment link and publish '
-                         'the enhanced listing after the first payment clears.</p>')
+                _sn2 = SITE_NAME.replace(" ", "%20").replace("&", "and")
+                order = ('<p><a class="cta" href="mailto:' + ESCAPE(ce)
+                         + '?subject=Enhanced%20listing%20order%20-%20' + _sn2
+                         + '&body=Business%20name%3A%0ALicense%20number%3A%0APlan%20(month%20or%20year)%3A%0AWebsite%3A%0A">'
+                         + 'Order the enhanced listing</a></p>'
+                         '<p class="meta">Include your business name, license number and plan. We send a '
+                         'payment link and publish after the first payment clears.</p>')
             ad = (
                 '<div class="crumbs"><a href="' + up(1) + 'index.html">Home</a> &rsaquo; For businesses</div>'
                 "<h1>Enhanced listing for your business</h1>"
