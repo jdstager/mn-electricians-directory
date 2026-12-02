@@ -89,7 +89,7 @@ PAGE_HEAD = """<!doctype html>
 <body>
 <header class="site">
   <a class="brand" href="{home}">{site_name}</a>
-  <nav><a href="{state_href}">All cities</a> · <a href="{meth_href}">Methodology</a>{claim_nav}</nav>
+  <nav><a href="{state_href}">All cities</a> · <a href="{meth_href}">Methodology</a>{ads_nav}{claim_nav}</nav>
 </header>
 <main>
 {body}
@@ -102,10 +102,34 @@ PAGE_HEAD = """<!doctype html>
 </html>"""
 
 
-CLAIMS = bool(CONFIG.get("claims_enabled")) and bool(CONFIG.get("contact_email"))
+CHANNEL_FORM = (CONFIG.get("contact_form_action") or "").strip()
+CHANNEL_EMAIL = (CONFIG.get("contact_email") or "").strip()
+CHANNEL_READY = bool(CHANNEL_FORM or CHANNEL_EMAIL)
+CLAIMS = bool(CONFIG.get("claims_enabled")) and CHANNEL_READY
+ADS = bool(CONFIG.get("ads_enabled")) and CHANNEL_READY
 CLAIM_NAV = ' · <a href="{href}">Claim a listing</a>'
+ADS_NAV = ' · <a href="{href}">For businesses</a>'
 
 CANON = CONFIG.get("canonical_base", "").rstrip("/")
+
+OVERLAY_DIR = ROOT / "data/overlays"
+
+
+def load_overlays():
+    out = {}
+    if OVERLAY_DIR.exists():
+        for f in sorted(OVERLAY_DIR.glob("*.json")):
+            try:
+                d = json.load(open(f))
+            except Exception:
+                continue
+            if d.get("slug"):
+                out[d["slug"]] = d
+    return out
+
+
+OVERLAYS = load_overlays()
+
 
 
 def page(title, desc, depth, body, jsonld="", path=""):
@@ -115,6 +139,7 @@ def page(title, desc, depth, body, jsonld="", path=""):
         home=d + "index.html",
         state_href=d + "electricians/index.html", meth_href=d + "methodology/index.html",
         claim_nav=(CLAIM_NAV.format(href=d + "claim/index.html") if CLAIMS else ""),
+        ads_nav=(ADS_NAV.format(href=d + "advertise/index.html") if ADS else ""),
         canonical=((CANON + "/" + path) if path else (CANON + "/")),
         tdlr=TDLR_SEARCH, verify_label=TDLR_LABEL, as_of=AS_OF,
         source_name=CONFIG["source_name"], site_name=SITE_NAME, body=body, jsonld=jsonld)
@@ -126,6 +151,9 @@ a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
 header.site{display:flex;gap:1.5rem;align-items:baseline;justify-content:space-between;padding:.9rem 1.2rem;border-bottom:1px solid var(--line)}
 .brand{font-weight:700;font-size:1.05rem;color:var(--ink)}
 main{max-width:44rem;margin:0 auto;padding:1.2rem}
+.intake label{display:block;margin:.65rem 0;font-weight:600;font-size:.92rem}
+.intake input,.intake textarea,.intake select{display:block;width:100%;margin-top:.25rem;padding:.45rem .5rem;border:1px solid var(--line);border-radius:4px;font:inherit;font-weight:400}
+.intake button{margin-top:.5rem;padding:.6rem 1rem;border:0;border-radius:4px;background:var(--accent);color:#fff;font:inherit;font-weight:600;cursor:pointer}
 h1{font-size:1.45rem;margin:.4rem 0 .3rem}h2{font-size:1.05rem;margin:1.2rem 0 .4rem;color:var(--ink)}
 p.lede{color:var(--mut);margin:.2rem 0 1rem}
 ul.plain{list-style:none;margin:0;padding:0}
@@ -326,6 +354,35 @@ Cities with three or more licensed businesses have their own page; smaller towns
 
     def write_entity_page(e, cslug, disp, city_page_exists=True, county=""):
         claim_d3 = ('<p class="meta">This is your business? <a href="' + up(3) + 'claim/index.html">Claim your listing</a> &mdash; verification is free; order never changes for anyone.</p>' if CLAIMS else "")
+        ov = OVERLAYS.get(e["slug"], {})
+        owner_block = ""
+        if ov:
+            parts = []
+            if ov.get("claimed"):
+                parts.append('<p class="lede">Verified claim on file'
+                             + (' (since ' + ESCAPE(str(ov.get("claimed_on"))) + ')' if ov.get("claimed_on") else "")
+                             + ' &mdash; contact confirmed against the registry, ranking unchanged.</p>')
+            if ov.get("description"):
+                parts.append("<p>" + ESCAPE(ov["description"]) + "</p>")
+            rows = []
+            if ov.get("services"):
+                rows.append('<li><span class="name">Services</span><span class="meta">'
+                            + ESCAPE(", ".join(ov["services"])) + "</span></li>")
+            if ov.get("hours"):
+                rows.append('<li><span class="name">Hours</span><span class="meta">'
+                            + ESCAPE(ov["hours"]) + "</span></li>")
+            if ov.get("website"):
+                rows.append('<li><span class="name">Website</span><span class="meta"><a href="'
+                            + ESCAPE(ov["website"]) + '" rel="nofollow noopener">'
+                            + ESCAPE(ov["website"]) + "</a></span></li>")
+            if ov.get("phone_public"):
+                rows.append('<li><span class="name">Phone</span><span class="meta">'
+                            + ESCAPE(ov["phone_public"]) + "</span></li>")
+            if rows:
+                parts.append('<h2>Business details</h2><p class="meta">Owner-submitted, '
+                             'verified against the registry. This section never changes the '
+                             'order of any list.</p><ul class="plain">' + "".join(rows) + "</ul>")
+            owner_block = "".join(parts)
         licbits = ""
         for l in sorted(e["lics"], key=lambda x: -CLASS_RANK.get(x["class"], 0)):
             licbits += f"<li>{ESCAPE(l['class'])} — license #{ESCAPE(l['n'])}, valid through {ESCAPE(l['exp'])}</li>"
@@ -339,7 +396,7 @@ Cities with three or more licensed businesses have their own page; smaller towns
 <a href="{up(3)}electricians/index.html">Cities</a> ›
 <a href="{'../../index.html' if city_page_exists else (up(3) + f'county/{slugify(county)}/index.html' if county else up(3) + 'electricians/index.html')}">{ESCAPE(disp)}</a> › {ESCAPE(e["name"])}</div>
 <h1>{ESCAPE(e["name"])}</h1>
-<p class="lede">{ESCAPE(disp)}, {STATE} — {' · '.join(e["classes"])} — {CONFIG['agency_name']} registry as of {AS_OF}.</p>
+<p class="lede">{ESCAPE(disp)}, {STATE} —{owner_block} {' · '.join(e["classes"])} — {CONFIG['agency_name']} registry as of {AS_OF}.</p>
 <ul class="plain">
 <li><span class="name">Address</span><span class="meta">{ESCAPE(e["line1"])}, {ESCAPE(disp)} {STATE} {ESCAPE(e["zip"])} · {ESCAPE(e["county"]) if e["county"] else ""} County
  · <a href="{maps_link(e)}" rel="nofollow">open in Google Maps</a></span></li>
@@ -436,34 +493,106 @@ removal requests are honored promptly, no conditions.</p>
         "Data source, inclusion rules, ranking signals, and removal policy.",
         1, meth, path="methodology/"))
 
-    # claim page (published only once contact channel exists)
-    if CLAIMS:
-        ce = CONFIG["contact_email"]
+    # claim + advertise pages (published once a contact channel exists)
+    if CHANNEL_READY:
+        ce = CHANNEL_EMAIL
+        if CHANNEL_FORM:
+            intake = (
+                '<form class="intake" method="POST" action="' + ESCAPE(CHANNEL_FORM) + '">'
+                '<input type="hidden" name="_subject" value="Directory claim request">'
+                '<label>Business name<input name="business" required></label>'
+                '<label>License number<input name="license" required></label>'
+                '<label>City<input name="city" required></label>'
+                '<label>Email to reply to<input type="email" name="email" required></label>'
+                '<label>What should change (optional)<textarea name="message" rows="4"></textarea></label>'
+                '<button type="submit">Send claim request</button>'
+                '</form>'
+            )
+        else:
+            intake = ('<p>Email <strong>' + ESCAPE(ce) + '</strong> with your business name, '
+                      'license number and city. Send from the address on file in the '
+                      + ESCAPE(CONFIG["agency_name"]) + ' registry, or from your business domain, '
+                      'so we can confirm you act for the business.</p>')
         claim = (
             '<div class="crumbs"><a href="' + up(1) + 'index.html">Home</a> &rsaquo; Claim a listing</div>'
             "<h1>Claim your listing</h1>"
-            '<p class="lede">Claiming is free, takes one email, and never changes your position in '
-            'any list &mdash; order stays registry-facts-only for everyone.</p>'
-            "<h2>How to claim</h2><ol>"
-            '<li>Find your listing (search this site for your city).</li>'
-            '<li>Email <strong>' + ESCAPE(ce) + '</strong> from the address on file in the '
-            + ESCAPE(CONFIG["agency_name"]) + ' registry &mdash; or from your business email domain '
-            "on record &mdash; with your license number and city.</li>"
-            "<li>We verify against the registry and mark the listing claimed. Allow a few business days.</li>"
-            "</ol><h2>What claiming unlocks</h2><ul>"
-            "<li>Edit your description, service list, and hours; add your website (marked owner-submitted).</li>"
-            '<li>A &ldquo;claimed&rdquo; badge once verified contact is established.</li>'
+            '<p class="lede">Claiming is free and never changes your position in any list.</p>'
+            "<h2>How it works</h2><ol>"
+            "<li>Send your business name, license number and city.</li>"
+            "<li>We verify the license against the " + ESCAPE(CONFIG["agency_name"])
+            + " registry and confirm you can act for the business.</li>"
+            "<li>Your listing gains owner details and a verified badge, usually within a few business days.</li>"
+            "</ol><h2>Send the claim</h2>" + intake +
+            "<h2>What claiming unlocks</h2><ul>"
+            "<li>Description, services, hours and website on your listing, labelled owner-submitted.</li>"
+            "<li>A verified badge once contact is confirmed.</li>"
             "</ul><h2>What claiming does not do</h2>"
-            "<p>No position changes, no paid placement, no removing other listings &mdash; the "
-            "ranking is registry facts only, unchanged for every business in the directory.</p>"
-            "<p>Questions or corrections: " + ESCAPE(ce) + "</p>"
+            "<p>No position changes, no paid placement and no removal of other listings. Ranking is "
+            "registry facts only, identical for every business.</p>"
         )
         (DIST / "claim").mkdir(parents=True, exist_ok=True)
         (DIST / "claim/index.html").write_text(page(
             "Claim your listing - " + SITE_NAME,
-            "Free verified claim for your directory listing; enhanced data, same registry-facts ranking for everyone.",
+            "Free verified claim for your directory listing: owner details and a verified badge, with ranking unchanged.",
             1, claim, path="claim/"))
         urls.append(("claim/index.html", 0.4, "monthly"))
+        thanks = (
+            '<div class="crumbs"><a href="' + up(1) + 'index.html">Home</a> &rsaquo; Claim</div>'
+            "<h1>Claim request received</h1>"
+            "<p>We reply within a few business days. If the license cannot be verified, or the "
+            "sender cannot be confirmed as acting for the business, the listing stays exactly as it is.</p>"
+            '<p><a href="' + up(1) + 'index.html">Back to the directory</a></p>'
+        )
+        (DIST / "claim/thanks.html").write_text(page(
+            "Claim request received - " + SITE_NAME,
+            "Your claim request was received; we verify against the license registry before changing anything.",
+            1, thanks, path="claim/thanks.html"))
+
+        if ADS:
+            if CHANNEL_FORM:
+                order = (
+                    '<form class="intake" method="POST" action="' + ESCAPE(CHANNEL_FORM) + '">'
+                    '<input type="hidden" name="_subject" value="Enhanced listing order">'
+                    '<label>Business name<input name="business" required></label>'
+                    '<label>License number<input name="license" required></label>'
+                    '<label>Plan<select name="plan"><option>$29 / month</option><option>$290 / year (2 months free)</option></select></label>'
+                    '<label>Email<input type="email" name="email" required></label>'
+                    '<label>Website (optional)<input name="website"></label>'
+                    '</form>'
+                )
+            else:
+                order = ('<p>Email <strong>' + ESCAPE(ce) + '</strong> with your business name, '
+                         'license number and the plan you want. We send a payment link and publish '
+                         'the enhanced listing after the first payment clears.</p>')
+            ad = (
+                '<div class="crumbs"><a href="' + up(1) + 'index.html">Home</a> &rsaquo; For businesses</div>'
+                "<h1>Enhanced listing for your business</h1>"
+                '<p class="lede">You are already listed for free, because your license is public '
+                'record. This page is about the paid option, and about what it deliberately does not buy.</p>'
+                "<h2>What you get</h2><ul>"
+                "<li>A verified badge on your listing, confirmed against the registry.</li>"
+                "<li>Your description, services, hours, website and public phone, labelled owner-submitted.</li>"
+                "<li>Corrections applied quickly when details change.</li>"
+                "</ul>"
+                "<h2>Price</h2>"
+                "<p><strong>$29 per month</strong>, or <strong>$290 per year</strong> (two months free). "
+                "Cancel any time; the listing reverts to its free state, it does not disappear.</p>"
+                "<h2>What it does not buy</h2>"
+                "<p>No position in any ranking, no &ldquo;featured&rdquo; placement above other licensed "
+                "businesses, and no removal of a competitor&rsquo;s listing. Ordering is registry facts "
+                "only and is identical for every business, which is why the list can be trusted at all.</p>"
+                "<h2>Why the badge is worth something</h2>"
+                "<p>Every entry here is a real license from the " + ESCAPE(CONFIG["agency_name"])
+                + " registry. A verified badge says a human confirmed the business owns the listing, "
+                "which is more than most directories can say.</p>"
+                "<h2>Start</h2>" + order
+            )
+            (DIST / "advertise").mkdir(parents=True, exist_ok=True)
+            (DIST / "advertise/index.html").write_text(page(
+                "Enhanced listing for " + TRADE.lower() + " - " + SITE_NAME,
+                "Verified badge, owner details and corrections for $29/month or $290/year. Ranking is never for sale.",
+                1, ad, path="advertise/"))
+            urls.append(("advertise/index.html", 0.5, "monthly"))
 
     # ---------------- sitemap + robots
     sm = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
