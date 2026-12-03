@@ -656,6 +656,7 @@ removal requests are honored promptly, no conditions.</p>
         + _row("Businesses holding 2+ licenses", "{:,}".format(_n_multi), "multiple classes on one business")
         + _row("Cities with a listing", "{:,}".format(len(by_city)), "")
         + _row("Cities with 3+ businesses", "{:,}".format(len(cities_ge3)), "below this, listings roll up to the county")
+        + _row("Cities with exactly one business", "{:,}".format(sum(1 for v in by_city.values() if len(v) == 1)), "a single licensed business, and no other on the registry")
         + _row("Counties represented", "{:,}".format(len(_counties)), "")
         + _row("Licenses with a phone on record", "{:.0%}".format(_phone_lic / _n_lic if _n_lic else 0), "as published in the registry")
     )
