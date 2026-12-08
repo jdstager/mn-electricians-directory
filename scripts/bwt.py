@@ -89,6 +89,46 @@ def priority_urls(limit):
     return ordered[:limit]
 
 
+def submit_cities(limit):
+    """Submit the largest city pages (by business count) that exist in the sitemap."""
+    import csv as _csv, re as _re
+    with urllib.request.urlopen(SITE + "sitemap.xml", timeout=90) as r:
+        root = ElementTree.fromstring(r.read())
+    have = {e.text.rstrip("/") for e in root.findall(".//s:loc", NS)}
+    counts = list(_csv.DictReader(open(ROOT / "data/clean/city_counts.csv", encoding="utf-8")))
+    counts.sort(key=lambda r: -int(r["businesses"]))
+    out = []
+    for r in counts:
+        slug = _re.sub(r"[^A-Z0-9]+", "-", r["city"].strip().upper()).strip("-").lower()
+        u = SITE + "electricians/" + slug
+        if u in have:
+            out.append(u)
+        if len(out) >= limit:
+            break
+    if not out:
+        raise SystemExit("no matching city pages in sitemap")
+    print(f"submitting {len(out)} city pages for {SITE}")
+    ok = 0
+    for i in range(0, len(out), 100):
+        batch = out[i:i + 100]
+        st, body = post("SubmitUrlBatch", {"siteUrl": SITE, "urlList": batch})
+        print(f"  batch {i // 100}: {len(batch)} -> HTTP {st} {body if st >= 400 else ''}")
+        if st == 200:
+            ok += len(batch)
+    print(f"accepted={ok}/{len(out)}")
+    try:
+        import json as _json, datetime as _dt
+        led = ROOT / "data/bwt_submitted.json"
+        prev = _json.load(open(led)) if led.exists() else {}
+        day = _dt.date.today().isoformat()
+        prev.setdefault(day, [])
+        prev[day] = sorted(set(prev[day]) | set(out))
+        _json.dump(prev, open(led, "w"), indent=1)
+        print("logged to data/bwt_submitted.json")
+    except Exception as e:
+        print("ledger skip:", e)
+
+
 def submit(limit):
     urls = priority_urls(limit)
     if not urls:
@@ -129,5 +169,9 @@ if __name__ == "__main__":
     sub.add_parser("feeds")
     sub.add_parser("submit-feed")
     s = sub.add_parser("submit"); s.add_argument("--limit", type=int, default=100)
+    sc = sub.add_parser("submit-cities"); sc.add_argument("--limit", type=int, default=100)
     a = ap.parse_args()
-    {"report": report, "feeds": feeds, "submit-feed": submit_feed}.get(a.cmd, lambda: submit(a.limit))()
+    if a.cmd == "submit-cities":
+        submit_cities(a.limit)
+    else:
+        {"report": report, "feeds": feeds, "submit-feed": submit_feed}.get(a.cmd, lambda: submit(a.limit))()
