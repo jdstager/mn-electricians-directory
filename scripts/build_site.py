@@ -30,6 +30,7 @@ TDLR_SEARCH = CONFIG["verify_url"]
 TDLR_LABEL = CONFIG["verify_label"]
 AS_OF = None  # set from coverage_report
 ESCAPE = html.escape
+CITY_ONLY_LICENSES = {(r["class"], r["number"]) for r in CONFIG.get("city_only_licenses", [])}
 
 # ---------------------------------------------------------------- helpers
 
@@ -70,6 +71,16 @@ def maps_link(e):
     # a fake-precise pin. Google Maps geocodes the full address at click time.
     q = "+".join([e["line1"], proper_case(e["city"]).replace(" ", "+"), STATE, e["zip"]])
     return f"https://www.google.com/maps/search/?api=1&query={q}"
+
+
+def city_only(e):
+    return any((lic["class"], lic["n"]) in CITY_ONLY_LICENSES for lic in e["lics"])
+
+
+def public_location(e, display_city):
+    if city_only(e):
+        return f"{display_city}, {STATE}"
+    return f'{e["line1"]}, {display_city} {STATE} {e["zip"]}'
 
 
 PAGE_HEAD = """<!doctype html>
@@ -232,8 +243,8 @@ def city_body(entities, city, disp, county, depth=2):
         classes = "".join(f'<span class="cls">{CLS_BADGE.get(l["class"], l["class"])}</span>' for l in e["lics"][:4])
         body.append(
             f'<li><a class="name" href="{href}">{ESCAPE(proper_case(e["name"].title() if e["name"].isupper() else e["name"]))}</a>{classes}'
-            f'<br><span class="meta">{ESCAPE(e["line1"])}, {ESCAPE(disp)} {STATE} {ESCAPE(e["zip"])}'
-            + (f' · <a href="{fmt_map(e)}" rel="nofollow">map</a>' if True else "")
+            f'<br><span class="meta">{ESCAPE(public_location(e, disp))}'
+            + (f' · <a href="{maps_link(e)}" rel="nofollow">map</a>' if not city_only(e) else "")
             + (f' · {fmt_phone(e["phone"])}' if e["phone"] else "")
             + f' · {ESCAPE(lic_line(e["lics"][0]))}</span></li>')
         items.append({"@type": "ListItem", "position": len(items) + 1,
@@ -243,10 +254,6 @@ def city_body(entities, city, disp, county, depth=2):
     body.append(f'<p class="meta">Every licensed electrical business in {ESCAPE(disp)} with an on-file address appears above. See <a href="{up(depth)}methodology/index.html">how this list is built</a>.</p>')
     ld = {"@context": "https://schema.org", "@type": "ItemList", "name": f"{TRADE} in {disp}, {STATE}", "numberOfItems": count, "itemListElement": items}
     return "\n".join(body), json.dumps(ld)
-
-
-def fmt_map(e):
-    return maps_link(e)
 
 
 def main():
@@ -335,8 +342,9 @@ Cities with three or more licensed businesses have their own page; smaller towns
             rows.append(f'<li><strong>{proper_case(c)}</strong><ul class="plain">')
             for e in sorted(es, key=rank_key):
                 href = up(2) + f"electricians/{slugify(c)}/{e['slug']}/index.html"
+                location = public_location(e, proper_case(c)) if city_only(e) else e["line1"]
                 rows.append(f'<li><span class="name">{ESCAPE(e["name"])}</span>'
-                            f'<span class="meta"> · {ESCAPE(e["line1"])} · {fmt_phone(e["phone"]) or "no phone on file"} · {ESCAPE(lic_line(e["lics"][0]))}'
+                            f'<span class="meta"> · {ESCAPE(location)} · {fmt_phone(e["phone"]) or "no phone on file"} · {ESCAPE(lic_line(e["lics"][0]))}'
                             f' · <a href="{href}">details</a></span></li>')
             rows.append("</ul></li>")
         body = (f'<div class="crumbs"><a href="{up(2)}index.html">Home</a> › '
@@ -392,8 +400,19 @@ Cities with three or more licensed businesses have their own page; smaller towns
         licbits = ""
         for l in sorted(e["lics"], key=lambda x: -CLASS_RANK.get(x["class"], 0)):
             licbits += f"<li>{ESCAPE(l['class'])} — license #{ESCAPE(l['n'])}, valid through {ESCAPE(l['exp'])}</li>"
-        addr = {"@type": "PostalAddress", "streetAddress": e["line1"], "addressLocality": disp,
-                "addressRegion": STATE, "postalCode": e["zip"], "addressCountry": "US"}
+        if city_only(e):
+            addr = {"@type": "PostalAddress", "addressLocality": disp, "addressRegion": STATE, "addressCountry": "US"}
+            location_row = f'<li><span class="name">Location</span><span class="meta">{ESCAPE(public_location(e, disp))}</span></li>'
+            search_location = f'in {disp}, {STATE}'
+            registry_context = "this business"
+        else:
+            addr = {"@type": "PostalAddress", "streetAddress": e["line1"], "addressLocality": disp,
+                    "addressRegion": STATE, "postalCode": e["zip"], "addressCountry": "US"}
+            location_row = (f'<li><span class="name">Address</span><span class="meta">{ESCAPE(public_location(e, disp))}'
+                            f' · {ESCAPE(e["county"]) if e["county"] else ""} County\n'
+                            f' · <a href="{maps_link(e)}" rel="nofollow">open in Google Maps</a></span></li>')
+            search_location = f'at {e["line1"]}, {disp} {STATE}'
+            registry_context = "this address"
         tenure = (f'<li><span class="name">Licensed since</span><span class="meta">{e["first_issued"]}</span></li>'
                   if e.get("first_issued") else "")
         enf = ('<li><span class="name">Registry enforcement</span><span class="meta">This license is flagged with an enforcement action in the registry — review the record before hiring. The flag is shown for every flagged listing; it is not hidden.</span></li>' if e.get("enf") else "")
@@ -404,14 +423,13 @@ Cities with three or more licensed businesses have their own page; smaller towns
 <h1>{ESCAPE(e["name"])}</h1>
 <p class="lede">{ESCAPE(disp)}, {STATE} —{owner_block} {' · '.join(e["classes"])} — {CONFIG['agency_name']} registry as of {AS_OF}.</p>
 <ul class="plain">
-<li><span class="name">Address</span><span class="meta">{ESCAPE(e["line1"])}, {ESCAPE(disp)} {STATE} {ESCAPE(e["zip"])} · {ESCAPE(e["county"]) if e["county"] else ""} County
- · <a href="{maps_link(e)}" rel="nofollow">open in Google Maps</a></span></li>
+{location_row}
 <li><span class="name">Phone</span><span class="meta">{(fmt_phone(e["phone"]) and f'<a href="tel:{e["phone"]}">{fmt_phone(e["phone"])}</a>') or "none on file — verify with the business directly"}</span></li>
 {f'<li><span class="name">Registry email</span><span class="meta">{ESCAPE(e["email"])}</span></li>' if CONFIG.get("show_email") and e.get("email") else ""}
 {tenure}{enf}
 <li><span class="name">Licenses on file ({len(e['lics'])})</span><span class="meta"></span><ul>{licbits}</ul></li>
 </ul>
-<p>What this listing is: an extract of the public {CONFIG['agency_name']} license registry for this address
+<p>What this listing is: an extract of the public {CONFIG['agency_name']} license registry for {registry_context}
 (license class, number, and current validity). It is not a review, ranking endorsement, or
 recommendation. Before hiring any electrician, you can independently verify each license at
 <a href="{TDLR_SEARCH}" rel="nofollow">{TDLR_LABEL}</a> and confirm the permit history with your city.</p>
@@ -424,7 +442,7 @@ recommendation. Before hiring any electrician, you can independently verify each
         out2 = DIST / "electricians" / cslug / e["slug"] / "index.html"
         out2.parent.mkdir(parents=True, exist_ok=True)
         out2.write_text(page(f'{e["name"]} — electrician in {disp} {STATE} — license {e["lics"][0]["n"]}',
-                             f'{e["name"]}: {", ".join(e["classes"])} — licensed electrician at {e["line1"]}, {disp} {STATE}. {STATE_NAME} license info as of {AS_OF}.',
+                             f'{e["name"]}: {", ".join(e["classes"])} — licensed electrician {search_location}. {STATE_NAME} license info as of {AS_OF}.',
                              3, eb_body,
                              f'<script type="application/ld+json">{json.dumps({k: v for k, v in ld2.items() if v}, ensure_ascii=False)}</script>',
                              path=f"electricians/{cslug}/{e['slug']}/"))
