@@ -14,7 +14,8 @@ Output: site/dist/
 """
 import csv, hashlib, html, json, re
 from collections import defaultdict
-from datetime import date
+from datetime import date, timedelta
+from urllib.parse import quote
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -236,6 +237,17 @@ def city_body(entities, city, disp, county, depth=2):
     body = [f'<div class="crumbs"><a href="{up(depth)}index.html">Home</a> › <a href="index.html">All cities</a> › {ESCAPE(disp)}</div>']
     body.append(f"<h1>{TRADE} in {ESCAPE(disp)}, {STATE}</h1>")
     body.append(f'<p class="lede">{count} state-licensed businesses with an address in {ESCAPE(disp)}, {STATE_NAME}, from the {CONFIG["agency_name"]} public registry as of {AS_OF}. Licensed by class: {",".join(sorted({CLS_BADGE[l["class"]] for e in ents for l in e["lics"]}))}.</p>')
+
+    _masters = sum(1 for e in ents if str(e.get("has_master", "0")).strip() in ("1", "True", "true"))
+    _cutoff = (date.fromisoformat(AS_OF) + timedelta(days=120)).isoformat() if AS_OF else ""
+    _soon = sum(1 for e in ents for l in e["lics"] if _cutoff and l.get("exp") and l["exp"] <= _cutoff)
+    _facts = []
+    if _masters:
+        _facts.append(f"{_masters} of the {count} hold a master licence")
+    if _soon:
+        _facts.append(f"{_soon} licence{'s' if _soon != 1 else ''} expire within 120 days")
+    if _facts:
+        body.append(f'<p class="meta">Also in {ESCAPE(disp)}: {'; '.join(_facts)}.</p>')
     items = []
     body.append('<ul class="plain">')
     for e in ents:
@@ -368,6 +380,18 @@ Cities with three or more licensed businesses have their own page; smaller towns
 
     def write_entity_page(e, cslug, disp, city_page_exists=True, county=""):
         claim_d3 = ('<p class="meta">This is your business? <a href="' + up(3) + 'claim/index.html">Claim your listing</a> &mdash; verification is free; order never changes for anyone.</p>' if CLAIMS else "")
+        quote_block = ""
+        if CONFIG.get("quote_enabled") and CONFIG.get("quote_email"):
+            _base = (CONFIG.get("canonical_base") or "").rstrip("/")
+            _list_url = f"{_base}/electricians/{slugify(disp)}/{e['slug']}/"
+            _subj = f"Quote request: {e['name']} ({disp}, {STATE})"
+            _msg = (f"Hi,\n\nI would like a quote for electrical work in {disp}, {STATE}.\n\n"
+                    f"Listing: {_list_url}\n\n"
+                    "Work needed:\nWhen:\nProperty address or area:\nBest way to reach me:\n")
+            _href = (f"mailto:{CONFIG['quote_email']}?subject={quote(_subj)}&body={quote(_msg)}")
+            quote_block = ('<p class="cta"><a class="button" href="' + _href + '">Request a quote</a> '
+                           '<span class="meta">Your request goes to the directory and we forward it to the '
+                           'business. No fee to you.</span></p>')
         ov = OVERLAYS.get(e["slug"], {})
         owner_block = ""
         if ov:
@@ -421,7 +445,8 @@ Cities with three or more licensed businesses have their own page; smaller towns
 <a href="{up(3)}electricians/index.html">Cities</a> ›
 <a href="{'../../index.html' if city_page_exists else (up(3) + f'county/{slugify(county)}/index.html' if county else up(3) + 'electricians/index.html')}">{ESCAPE(disp)}</a> › {ESCAPE(e["name"])}</div>
 <h1>{ESCAPE(e["name"])}</h1>
-<p class="lede">{ESCAPE(disp)}, {STATE} —{owner_block} {' · '.join(e["classes"])} — {CONFIG['agency_name']} registry as of {AS_OF}.</p>
+<p class="lede">{ESCAPE(disp)}, {STATE} — {' · '.join(e["classes"])} — {CONFIG['agency_name']} registry as of {AS_OF}.</p>
+{owner_block}
 <ul class="plain">
 {location_row}
 <li><span class="name">Phone</span><span class="meta">{(fmt_phone(e["phone"]) and f'<a href="tel:{e["phone"]}">{fmt_phone(e["phone"])}</a>') or "none on file — verify with the business directly"}</span></li>
@@ -429,6 +454,7 @@ Cities with three or more licensed businesses have their own page; smaller towns
 {tenure}{enf}
 <li><span class="name">Licenses on file ({len(e['lics'])})</span><span class="meta"></span><ul>{licbits}</ul></li>
 </ul>
+{quote_block}
 <p>What this listing is: an extract of the public {CONFIG['agency_name']} license registry for {registry_context}
 (license class, number, and current validity). It is not a review, ranking endorsement, or
 recommendation. Before hiring any electrician, you can independently verify each license at
