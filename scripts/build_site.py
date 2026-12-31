@@ -419,7 +419,7 @@ Cities with three or more licensed businesses have their own page; smaller towns
                     f"Listing: {_list_url}\n\n"
                     "Work needed:\nWhen:\nProperty address or area:\nBest way to reach me:\n")
             _href = (f"mailto:{CONFIG['quote_email']}?subject={quote(_subj)}&body={quote(_msg)}")
-            quote_block = ('<p class="cta"><a class="button" href="' + _href + '">Request a quote</a> '
+            quote_block = ('<p class="cta"><a class="button" href="' + _href + '">Request a quote from this business</a> '
                            '<span class="meta">Your request goes to the directory and we forward it to the '
                            'business. No fee to you.</span></p>')
         ov = OVERLAYS.get(e["slug"], {})
@@ -477,6 +477,7 @@ Cities with three or more licensed businesses have their own page; smaller towns
 <h1>{ESCAPE(e["name"])}</h1>
 <p class="lede">{ESCAPE(disp)}, {STATE} — {' · '.join(e["classes"])} — {CONFIG['agency_name']} registry as of {AS_OF}.</p>
 {owner_block}
+{quote_block}
 <ul class="plain">
 {location_row}
 <li><span class="name">Phone</span><span class="meta">{(fmt_phone(e["phone"]) and f'<a href="tel:{e["phone"]}">{fmt_phone(e["phone"])}</a>') or "none on file — verify with the business directly"}</span></li>
@@ -484,7 +485,6 @@ Cities with three or more licensed businesses have their own page; smaller towns
 {tenure}{enf}
 <li><span class="name">Licenses on file ({len(e['lics'])})</span><span class="meta"></span><ul>{licbits}</ul></li>
 </ul>
-{quote_block}
 <p>What this listing is: an extract of the public {CONFIG['agency_name']} license registry for {registry_context}
 (license class, number, and current validity). It is not a review, ranking endorsement, or
 recommendation. Before hiring any electrician, you can independently verify each license at
