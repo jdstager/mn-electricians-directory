@@ -103,6 +103,13 @@ def main():
 
     if a.cmd == "enhance":
         d = load(need_valid(a.slug))
+        # HONESTY GUARD, added 2026-12-31: build_site.py never reads `enhanced` — verified by setting it
+        # on a listing and rebuilding, which produced a page with zero occurrences of the word. A paid
+        # enhanced listing therefore renders exactly like a free claim, and the /advertise/ benefits
+        # (badge, description, services, hours, website) are already what claiming gives for nothing.
+        # Do not accept payment for it until the renderer honours the flag.
+        print("WARNING: `enhanced` is recorded but NOT rendered. Nothing on the page changes, and the")
+        print("         free claim already provides the same benefits. Do not take payment for it.")
         d["enhanced"] = True
         for f in ("description", "hours", "website", "phone"):
             v = getattr(a, f)
