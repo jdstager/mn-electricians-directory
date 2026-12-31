@@ -150,9 +150,25 @@ OVERLAYS = load_overlays()
 
 
 
+_INDEX_HREF = re.compile(r'href="((?!https?://)[^"]*)/index\.html"')
+_BARE_INDEX = re.compile(r'href="index\.html"')
+
+
+def clean_internal_hrefs(html):
+    """Point internal links at the canonical directory URL, not the /index.html duplicate.
+
+    Every page is served both at /x/ and at /x/index.html, and the canonical tags name the directory
+    form — so an internal link to /x/index.html asks Google to crawl a URL that can never be indexed.
+    Measured 2026-12-31: 90% of internal hrefs used the /index.html form, and Search Console reported
+    2,349 Minnesota pages as "Alternate page with proper canonical tag". External links are untouched.
+    """
+    html = _INDEX_HREF.sub(r'href="\1/"', html)
+    return _BARE_INDEX.sub('href="./"', html)
+
+
 def page(title, desc, depth, body, jsonld="", path=""):
     d = up(depth)
-    return PAGE_HEAD.format(
+    html = PAGE_HEAD.format(
         title=ESCAPE(title), desc=ESCAPE(desc), css=d + "static/site.css",
         home=d + "index.html",
         state_href=d + "electricians/index.html", meth_href=d + "methodology/index.html",
@@ -162,6 +178,7 @@ def page(title, desc, depth, body, jsonld="", path=""):
         canonical=((CANON + "/" + path) if path else (CANON + "/")),
         tdlr=TDLR_SEARCH, verify_label=TDLR_LABEL, as_of=AS_OF,
         source_name=CONFIG["source_name"], site_name=SITE_NAME, body=body, jsonld=jsonld)
+    return clean_internal_hrefs(html)
 
 
 MICRO_CSS = """:root{--ink:#16181d;--mut:#5a5f6b;--line:#e6e8ec;--bg:#fff;--accent:#0b5cad}
