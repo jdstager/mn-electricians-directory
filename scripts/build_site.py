@@ -757,6 +757,27 @@ removal requests are honored promptly, no conditions.</p>
                 "Verified badge, owner details and corrections for $29/month or $290/year. Ranking is never for sale.",
                 1, ad, path="advertise/"))
             urls.append(("advertise/index.html", 0.5, "monthly"))
+        else:
+            # Paused 2026-12-31. The paid tier duplicated what claiming gives for free, and build_site
+            # never rendered the `enhanced` flag at all (see docs/REVENUE-OPS.md). With ads_enabled off
+            # this branch keeps the URL alive so existing links and index entries do not 404, and says
+            # plainly that there is nothing to buy.
+            ad_off = (
+                '<div class="crumbs"><a href="' + up(1) + 'index.html">Home</a> &rsaquo; For businesses</div>'
+                "<h1>For businesses</h1>"
+                '<p class="lede">Enhanced listings are not currently offered.</p>'
+                "<p>Every licensed business in this directory is listed free, because the licence is public "
+                "record, and claiming your listing is free too &mdash; it adds a verified badge and lets you "
+                "correct your details. <strong>There is nothing to buy.</strong></p>"
+                '<p class="meta"><a href="' + up(1) + 'claim/index.html">Claim your listing</a> &middot; '
+                '<a href="' + up(1) + 'methodology/index.html">how this list is built</a></p>'
+            )
+            (DIST / "advertise").mkdir(parents=True, exist_ok=True)
+            (DIST / "advertise/index.html").write_text(page(
+                "For businesses - " + SITE_NAME,
+                "Every licensed business is listed free and claiming is free. Enhanced listings are not "
+                "currently offered.", 1, ad_off, path="advertise/"))
+
 
     # ---------------- statistics page
     import ast as _ast, glob as _glob, gzip as _gzip

@@ -37,7 +37,7 @@
   "claims_enabled": true,
   "contact_email": "claims@minnesotaelectriciansdirectory.com",
   "custom_domain": "minnesotaelectriciansdirectory.com",
-  "ads_enabled": true,
+  "ads_enabled": false,
   "contact_form_action": "",
   "owner_name": "John Duse Stager",
   "city_only_licenses": [],
