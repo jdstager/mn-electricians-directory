@@ -163,7 +163,11 @@ def main():
     city_sorted = sorted(city_counts.items(), key=lambda x: -x[1])
     for c, n in city_sorted[:30]:
         print(f"{n:6d}  {c.title()}")
-    coverage = {"as_of": TODAY.isoformat(), "stats": {k: (dict(v) if isinstance(v, collections.Counter) else v) for k, v in stats.items()},
+    # as_of must describe the DATA, not when this script ran (see the TX prep note). RAW here is the
+    # registry CSV itself, not a directory.
+    _as_of = (date.fromtimestamp(RAW.stat().st_mtime).isoformat() if RAW.exists() else TODAY.isoformat())
+    coverage = {"as_of": _as_of,
+                        "stats": {k: (dict(v) if isinstance(v, collections.Counter) else v) for k, v in stats.items()},
                 "unique_licenses": len(licenses), "unique_business_entities": len(entities),
                 "cities": len(city_counts),
                 "cities_ge3": sum(1 for _, n in city_counts.items() if n >= 3),

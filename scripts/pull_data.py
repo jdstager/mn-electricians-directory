@@ -76,7 +76,10 @@ def parse_wiki(title):
 def main():
     csv_path = RAW / "MNDLILicRegCertExport_Electrical.csv"
     data = fetch(CSV_URL)
-    csv_path.write_bytes(data)
+    if csv_path.exists() and csv_path.read_bytes() == data:
+        print(f"registry CSV unchanged ({len(data):,} bytes) — keeping the old file date")
+    else:
+        csv_path.write_bytes(data)
     print(f"registry CSV: {len(data):,} bytes -> {csv_path.name}")
 
     if not csv_path.exists() or csv_path.stat().st_size < 1_000_000:

@@ -29,7 +29,8 @@ DIST = ROOT / "site/dist"
 SITE_NAME = CONFIG["site_name"]
 TDLR_SEARCH = CONFIG["verify_url"]
 TDLR_LABEL = CONFIG["verify_label"]
-AS_OF = None  # set from coverage_report
+AS_OF = None      # set from coverage_report
+LASTMOD = None    # sitemap <lastmod>: the data snapshot date, never the build clock
 ESCAPE = html.escape
 CITY_ONLY_LICENSES = {(r["class"], r["number"]) for r in CONFIG.get("city_only_licenses", [])}
 
@@ -215,7 +216,7 @@ footer{max-width:44rem;margin:0 auto;padding:1rem 1.2rem 2rem;color:var(--mut);f
 # ---------------------------------------------------------------- loaders
 
 def load():
-    global AS_OF
+    global AS_OF, LASTMOD
     entities = list(csv.DictReader(open(CLEAN / "businesses.csv")))
     import ast as _ast
     for e in entities:
@@ -234,6 +235,11 @@ def load():
         e["slug"] = f"{slugify(e['name_norm'])[:60]}-{h}"
     rep = json.load(open(CLEAN / "coverage_report.json"))
     AS_OF = rep["as_of"]
+    # <lastmod> must describe when the page content changed, not when this build ran. Every page
+    # embeds the registry date and its licence counts, so the honest value is the data snapshot —
+    # optionally overridden by `content_updated` in config when templates change without new data.
+    # Before 2026-12-31 this was str(date.today()), so all ~11.5k URLs claimed to change daily.
+    LASTMOD = max(str(AS_OF), str(CONFIG.get("content_updated") or ""))
     return entities, rep
 
 
@@ -834,7 +840,7 @@ removal requests are honored promptly, no conditions.</p>
         if u.endswith("/index.html"):
             return CANON + "/" + u[:-len("index.html")]
         return CANON + "/" + u
-    sm += [f"<url><loc>{_clean(u)}</loc><lastmod>{TODAY.ISO if False else str(date.today())}</lastmod><changefreq>{f}</changefreq><priority>{p}</priority></url>" for u, p, f in urls]
+    sm += [f"<url><loc>{_clean(u)}</loc><lastmod>{LASTMOD}</lastmod><changefreq>{f}</changefreq><priority>{p}</priority></url>" for u, p, f in urls]
     sm.append("</urlset>")
     (DIST / "sitemap.xml").write_text("\n".join(sm))
     (DIST / "robots.txt").write_text("User-agent: *\nAllow: /\nSitemap: " + CANON + "/sitemap.xml\n")
