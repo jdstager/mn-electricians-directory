@@ -278,12 +278,19 @@ def city_body(entities, city, disp, county, depth=2):
     for e in ents:
         href = f"{e['slug']}/index.html"
         classes = "".join(f'<span class="cls">{CLS_BADGE.get(l["class"], l["class"])}</span>' for l in e["lics"][:4])
+        _quote = ""
+        if CONFIG.get("quote_enabled") and CONFIG.get("quote_email"):
+            _qs = f"Quote request: {e['name']} ({disp}, {STATE})"
+            _qm = (f"Hi,\n\nI would like a quote from {e['name']} in {disp}, {STATE}.\n\n"
+                   "Work needed:\nWhen:\nProperty address or area:\nBest way to reach me:\n")
+            _quote = (f' · <a href="mailto:{CONFIG["quote_email"]}?subject={quote(_qs)}'
+                      f'&body={quote(_qm)}">request a quote</a>')
         body.append(
             f'<li><a class="name" href="{href}">{ESCAPE(proper_case(e["name"].title() if e["name"].isupper() else e["name"]))}</a>{classes}'
             f'<br><span class="meta">{ESCAPE(public_location(e, disp))}'
             + (f' · <a href="{maps_link(e)}" rel="nofollow">map</a>' if not city_only(e) else "")
             + (f' · {fmt_phone(e["phone"])}' if e["phone"] else "")
-            + f' · {ESCAPE(lic_line(e["lics"][0]))}</span></li>')
+            + f' · {ESCAPE(lic_line(e["lics"][0]))}' + _quote + '</span></li>')
         items.append({"@type": "ListItem", "position": len(items) + 1,
                       "name": e["name"].title() if e["name"].isupper() else e["name"],
                       "url": f"electricians/{slugify(city)}/{e['slug']}/"})
