@@ -33,6 +33,8 @@ jobs:
         run: python scripts/prep.py
       - name: Build static site
         run: python scripts/build_site.py
+      - name: Check internal links
+        run: python scripts/check_links.py
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site/dist
