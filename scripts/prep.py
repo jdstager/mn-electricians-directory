@@ -165,7 +165,11 @@ def main():
         print(f"{n:6d}  {c.title()}")
     # as_of must describe the DATA, not when this script ran (see the TX prep note). RAW here is the
     # registry CSV itself, not a directory.
-    _as_of = (date.fromtimestamp(RAW.stat().st_mtime).isoformat() if RAW.exists() else TODAY.isoformat())
+    _stamp = RAW.parent / "dataset_updated.txt"
+    if _stamp.exists() and _stamp.read_text().strip():
+        _as_of = _stamp.read_text().strip()
+    else:
+        _as_of = (date.fromtimestamp(RAW.stat().st_mtime).isoformat() if RAW.exists() else TODAY.isoformat())
     coverage = {"as_of": _as_of,
                         "stats": {k: (dict(v) if isinstance(v, collections.Counter) else v) for k, v in stats.items()},
                 "unique_licenses": len(licenses), "unique_business_entities": len(entities),

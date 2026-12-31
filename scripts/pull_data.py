@@ -85,6 +85,19 @@ def main():
     if not csv_path.exists() or csv_path.stat().st_size < 1_000_000:
         raise SystemExit("registry CSV missing/too small")
 
+    # The publisher's Last-Modified header is the honest basis for the "as of" date; file mtimes are
+    # useless in CI, where a fresh checkout makes every file look new.
+    try:
+        import email.utils, datetime as _dt
+        with urlopen(Request(CSV_URL, headers=UA), timeout=300) as r:
+            lm = r.headers.get("Last-Modified")
+        if lm:
+            _d = email.utils.parsedate_to_datetime(lm).date().isoformat()
+            (RAW.parent / "raw-mn" / "dataset_updated.txt").write_text(_d + "\n")
+            print(f"registry CSV last modified by the publisher: {_d}")
+    except Exception as e:
+        print(f"could not read Last-Modified (keeping the previous data date): {e}")
+
     mapping = {}
     mapping.update(parse_wiki("List_of_cities_in_Minnesota"))
     mapping.update(parse_wiki("List_of_townships_in_Minnesota"))
