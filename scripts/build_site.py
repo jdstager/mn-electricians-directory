@@ -433,7 +433,20 @@ Cities with three or more licensed businesses have their own page; smaller towns
         return f"electricians/{cslug}/{e['slug']}/index.html"
 
     def write_entity_page(e, cslug, disp, city_page_exists=True, county=""):
-        claim_d3 = ('<p class="meta">This is your business? <a href="' + up(3) + 'claim/index.html">Claim your listing</a> &mdash; verification is free; order never changes for anyone.</p>' if CLAIMS else "")
+        ov = OVERLAYS.get(e["slug"], {})
+        if not CLAIMS:
+            claim_d3 = ""
+        elif ov.get("claimed"):
+            claim_d3 = ('<p class="meta">This listing has been claimed and verified'
+                        + (f" ({ESCAPE(str(ov.get('claimed_on')))})" if ov.get("claimed_on") else "")
+                        + ". To change anything on it, "
+                        + (f'<a href="mailto:{CHANNEL_EMAIL}?subject={quote("Update listing: " + e["name"] + " (" + disp + ", " + STATE + ")")}">email us</a>.'
+                           if CHANNEL_EMAIL else 'see the methodology page.')
+                        + "</p>")
+        else:
+            claim_d3 = ('<p class="meta">This is your business? <a href="' + up(3)
+                        + 'claim/index.html">Claim your listing</a> &mdash; verification is free; '
+                        'order never changes for anyone.</p>')
         quote_block = ""
         if CONFIG.get("quote_enabled") and CONFIG.get("quote_email"):
             _base = (CONFIG.get("canonical_base") or "").rstrip("/")
@@ -446,7 +459,6 @@ Cities with three or more licensed businesses have their own page; smaller towns
             quote_block = ('<p class="cta"><a class="button" href="' + _href + '">Request a quote from this business</a> '
                            '<span class="meta">Your request goes to the directory and we forward it to the '
                            'business. No fee to you.</span></p>')
-        ov = OVERLAYS.get(e["slug"], {})
         owner_block = ""
         if ov:
             parts = []
@@ -500,6 +512,7 @@ Cities with three or more licensed businesses have their own page; smaller towns
 <a href="{'../../index.html' if city_page_exists else (up(3) + f'county/{slugify(county)}/index.html' if county else up(3) + 'electricians/index.html')}">{ESCAPE(disp)}</a> › {ESCAPE(e["name"])}</div>
 <h1>{ESCAPE(e["name"])}</h1>
 <p class="lede">{ESCAPE(disp)}, {STATE} — {' · '.join(e["classes"])} — {CONFIG['agency_name']} registry as of {AS_OF}.</p>
+{claim_d3}
 {owner_block}
 {quote_block}
 <ul class="plain">
@@ -514,7 +527,6 @@ Cities with three or more licensed businesses have their own page; smaller towns
 recommendation. Before hiring any electrician, you can independently verify each license at
 <a href="{TDLR_SEARCH}" rel="nofollow">{TDLR_LABEL}</a> and confirm the permit history with your city.</p>
 <p class="meta">Listing changes, corrections, or removal requests: see <a href="{up(3)}methodology/index.html">methodology</a>.</p>
-{claim_d3}
 """
         ld2 = {"@context": "https://schema.org", "@type": "Electrician",
                "name": e["name"], "address": addr,
