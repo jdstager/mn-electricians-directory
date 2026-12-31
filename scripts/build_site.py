@@ -467,9 +467,26 @@ Cities with three or more licensed businesses have their own page; smaller towns
                            if CHANNEL_EMAIL else 'see the methodology page.')
                         + "</p>")
         else:
-            claim_d3 = ('<p class="meta">This is your business? <a href="' + up(3)
-                        + 'claim/index.html">Claim your listing</a> &mdash; verification is free; '
-                        'order never changes for anyone.</p>')
+            # An owner reading this page is already on their own listing, so a generic "claim" link that
+            # lands them on a form asking them to retype their name, licence and city is pure friction.
+            # Prefill the message with what we already know: one click, press send.
+            _lic = (e["lics"][0]["n"] if e.get("lics") else "")
+            _csubj = f"Claim: {e['name']} ({disp}, {STATE})"
+            _cbody = (f"I am claiming this listing.\n\n"
+                      f"Business: {e['name']}\n"
+                      f"Licence:  {_lic}\n"
+                      f"City:     {disp}, {STATE}\n"
+                      f"Listing:  {(CONFIG.get('canonical_base') or '').rstrip('/')}"
+                      f"/electricians/{slugify(disp)}/{e['slug']}/\n\n"
+                      f"My name: \n"
+                      f"My role (owner / authorised to act): \n"
+                      f"What I would like to add (services, hours, website): \n")
+            claim_d3 = ('<p class="meta">This is your business? '
+                        + (f'<a href="mailto:{CHANNEL_EMAIL}?subject={quote(_csubj)}&body={quote(_cbody)}">'
+                           f'Claim it</a> ' if CHANNEL_EMAIL else "")
+                        + '&mdash; add your services, hours and website; verification is free and it never '
+                          'changes your rank. '
+                        + f'<a href="{up(3)}claim/index.html">How claiming works</a>.</p>')
         quote_block = ""
         if CONFIG.get("quote_enabled") and CONFIG.get("quote_email"):
             _base = (CONFIG.get("canonical_base") or "").rstrip("/")
