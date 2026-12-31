@@ -127,6 +127,11 @@ CANON = CONFIG.get("canonical_base", "").rstrip("/")
 OVERLAY_DIR = ROOT / "data/overlays"
 
 
+# Populated by main(): cities that have a page of their own, grouped by county.
+CITIES_BY_COUNTY = defaultdict(list)
+ENTITY_COUNT = {}
+
+
 def load_overlays():
     out = {}
     if OVERLAY_DIR.exists():
@@ -249,6 +254,14 @@ def city_body(entities, city, disp, county, depth=2):
     if _facts:
         body.append(f'<p class="meta">Also in {ESCAPE(disp)}: {'; '.join(_facts)}.</p>')
     items = []
+    if CONFIG.get("quote_enabled") and CONFIG.get("quote_email"):
+        _subj = f"Quote request: {disp}, {STATE}"
+        _msg = (f"Hi,\n\nI need an electrician in {disp}, {STATE}.\n\n"
+                "Work needed:\nWhen:\nProperty address or area:\nBest way to reach me:\n")
+        _href = (f"mailto:{CONFIG['quote_email']}?subject={quote(_subj)}&body={quote(_msg)}")
+        body.append('<p class="cta"><a class="button" href="' + _href + '">Request a quote in '
+                    + ESCAPE(disp) + '</a> <span class="meta">Tell us what you need and we forward it to '
+                    'licensed businesses in this city. No fee to you.</span></p>')
     body.append('<ul class="plain">')
     for e in ents:
         href = f"{e['slug']}/index.html"
@@ -263,6 +276,17 @@ def city_body(entities, city, disp, county, depth=2):
                       "name": e["name"].title() if e["name"].isupper() else e["name"],
                       "url": f"electricians/{slugify(city)}/{e['slug']}/"})
     body.append("</ul>")
+    _sib = [x for x in CITIES_BY_COUNTY.get(county or "Other towns", []) if x.upper() != city.upper()][:12]
+    if _sib:
+        body.append(f'<h2>More electricians in {ESCAPE(county or "the area")} County</h2>')
+        body.append('<ul class="plain">' + "".join(
+            f'<li><a class="name" href="../{slugify(x)}/index.html">{ESCAPE(proper_case(x))}</a>'
+            f'<span class="meta">{ENTITY_COUNT.get(x, 0)} licensed businesses</span></li>'
+            for x in _sib) + "</ul>")
+    _county_href = f'../../county/{slugify(county)}/index.html' if county else "../../electricians/index.html"
+    body.append(f'<p class="meta">Browse the whole <a href="{_county_href}">{ESCAPE(county or "state")} County</a> page, '
+                f'or <a href="../index.html">all cities</a> in {STATE_NAME}.</p>')
+
     body.append(f'<p class="meta">Every licensed electrical business in {ESCAPE(disp)} with an on-file address appears above. See <a href="{up(depth)}methodology/index.html">how this list is built</a>.</p>')
     ld = {"@context": "https://schema.org", "@type": "ItemList", "name": f"{TRADE} in {disp}, {STATE}", "numberOfItems": count, "itemListElement": items}
     return "\n".join(body), json.dumps(ld)
@@ -289,6 +313,12 @@ def main():
             by_city[e["city"]].append(e)
     county_of = {e["city"]: e["county"] for e in entities}
     cities_ge3 = [c for c, es in by_city.items() if len(es) >= 3]
+    for _c, _es in by_city.items():
+        ENTITY_COUNT[_c] = len(_es)
+        if len(_es) >= 3:
+            CITIES_BY_COUNTY[county_of.get(_c, "") or "Other towns"].append(_c)
+    for _cty in CITIES_BY_COUNTY:
+        CITIES_BY_COUNTY[_cty] = sorted(CITIES_BY_COUNTY[_cty], key=lambda x: -ENTITY_COUNT[x])
     small = [c for c, es in by_city.items() if 0 < len(es) < 3]
     county_small = defaultdict(list)
     for c in small:
