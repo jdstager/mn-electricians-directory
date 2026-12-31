@@ -3,3 +3,4 @@ site/dist
 site/dist.staged
 site/dist.prev
 __pycache__/
+data/enrichment/
