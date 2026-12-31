@@ -13,7 +13,7 @@ Design rules (from the adopted play):
 Output: site/dist/
 """
 import csv, hashlib, html, json, re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import date, timedelta
 from urllib.parse import quote
 from pathlib import Path
@@ -262,6 +262,18 @@ def city_body(entities, city, disp, county, depth=2):
         body.append('<p class="cta"><a class="button" href="' + _href + '">Request a quote in '
                     + ESCAPE(disp) + '</a> <span class="meta">Tell us what you need and we forward it to '
                     'licensed businesses in this city. No fee to you.</span></p>')
+
+    _by_class = Counter(l["class"] for e in ents for l in e["lics"])
+    if len(_by_class) > 1:
+        _rows = "".join(
+            f'<tr><td>{ESCAPE(cls)}</td><td><strong>{n:,}</strong></td></tr>'
+            for cls, n in _by_class.most_common())
+        body.append('<h2>Licences on record in ' + ESCAPE(disp) + '</h2>')
+        body.append('<p class="meta">Counted from the same registry extract, ' + ESCAPE(AS_OF)
+                    + '. A business can hold more than one class, so the rows sum above the business '
+                    'count.</p>')
+        body.append('<table class="plain"><tr><th>Licence class</th><th>Licences</th></tr>'
+                    + _rows + '</table>')
     body.append('<ul class="plain">')
     for e in ents:
         href = f"{e['slug']}/index.html"
