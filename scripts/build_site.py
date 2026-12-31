@@ -128,6 +128,7 @@ OVERLAY_DIR = ROOT / "data/overlays"
 
 
 # Populated by main(): cities that have a page of their own, grouped by county.
+COUNTY_PAGES = set()
 CITIES_BY_COUNTY = defaultdict(list)
 ENTITY_COUNT = {}
 
@@ -302,9 +303,11 @@ def city_body(entities, city, disp, county, depth=2):
             f'<li><a class="name" href="../{slugify(x)}/index.html">{ESCAPE(proper_case(x))}</a>'
             f'<span class="meta">{ENTITY_COUNT.get(x, 0)} licensed businesses</span></li>'
             for x in _sib) + "</ul>")
-    _county_href = f'../../county/{slugify(county)}/index.html' if county else "../../electricians/index.html"
-    body.append(f'<p class="meta">Browse the whole <a href="{_county_href}">{ESCAPE(county or "state")} County</a> page, '
-                f'or <a href="../index.html">all cities</a> in {STATE_NAME}.</p>')
+    if county and county in COUNTY_PAGES:
+        body.append(f'<p class="meta">Browse the whole <a href="../../county/{slugify(county)}/index.html">'
+                    f'{ESCAPE(county)} County</a> page, or <a href="../index.html">all cities</a> in {STATE_NAME}.</p>')
+    else:
+        body.append(f'<p class="meta">Browse <a href="../index.html">all {STATE_NAME} cities</a>.</p>')
 
     body.append(f'<p class="meta">Every licensed electrical business in {ESCAPE(disp)} with an on-file address appears above. See <a href="{up(depth)}methodology/index.html">how this list is built</a>.</p>')
     ld = {"@context": "https://schema.org", "@type": "ItemList", "name": f"{TRADE} in {disp}, {STATE}", "numberOfItems": count, "itemListElement": items}
@@ -340,8 +343,10 @@ def main():
         CITIES_BY_COUNTY[_cty] = sorted(CITIES_BY_COUNTY[_cty], key=lambda x: -ENTITY_COUNT[x])
     small = [c for c, es in by_city.items() if 0 < len(es) < 3]
     county_small = defaultdict(list)
+    COUNTY_PAGES.clear()
     for c in small:
         county_small[county_of.get(c, "") or "Other towns"].append((c, by_city[c]))
+    COUNTY_PAGES.update(cn for cn in county_small if cn != "Other towns")
 
     total_entities = len(entities)
     n_city_pages = len(cities_ge3)
