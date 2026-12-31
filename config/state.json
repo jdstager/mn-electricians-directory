@@ -43,5 +43,6 @@
   "city_only_licenses": [],
   "quote_enabled": true,
   "quote_email": "claims@minnesotaelectriciansdirectory.com",
-  "content_updated": "2026-12-31"
+  "content_updated": "2026-12-31",
+  "min_published_businesses": 8000
 }
